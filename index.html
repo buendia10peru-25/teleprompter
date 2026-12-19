@@ -174,7 +174,8 @@
   /* ========= STAGE ========= */
   #stage{position:absolute;inset:0;background:#000;display:none;}
   #stage.active{display:block;}
-  video#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+  video#cam{position:absolute;inset:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;}
+  canvas#camCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#000;}
   #scrim{
     position:absolute;inset:0;pointer-events:none;
     background:linear-gradient(to bottom, rgba(0,0,0,.6) 0%, rgba(0,0,0,.08) 22%, rgba(0,0,0,.08) 62%, rgba(0,0,0,.72) 100%);
@@ -386,6 +387,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   <!-- STAGE -->
   <div id="stage">
     <video id="cam" autoplay playsinline muted></video>
+    <canvas id="camCanvas"></canvas>
     <div id="scrim"></div>
 
     <div id="prompterWrap">
@@ -550,20 +552,75 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   window.addEventListener('resize', setRealVH);
   window.addEventListener('orientationchange', setRealVH);
 
+  const camCanvas = $('camCanvas');
+  const ctx = camCanvas.getContext('2d');
+  let drawRAF = null;
+  let recordStream = null; // lo que realmente se graba (canvas + audio)
+
+  function sizeCanvas(){
+    const dpr = Math.min(window.devicePixelRatio||1, 2);
+    camCanvas.width = Math.round(camCanvas.clientWidth * dpr);
+    camCanvas.height = Math.round(camCanvas.clientHeight * dpr);
+  }
+
+  function drawFrame(){
+    drawRAF = requestAnimationFrame(drawFrame);
+    if(!cam.videoWidth) return;
+    const cw = camCanvas.width, ch = camCanvas.height;
+    const vw = cam.videoWidth, vh = cam.videoHeight;
+    // Recorte tipo object-fit:cover, manual (el canvas no lo hace solo).
+    const vr = vw/vh, cr = cw/ch;
+    let sx,sy,sw,sh;
+    if(vr > cr){ sh = vh; sw = vh*cr; sx = (vw-sw)/2; sy = 0; }
+    else{ sw = vw; sh = vw/cr; sx = 0; sy = (vh-sh)/2; }
+
+    // Base nítida
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(cam, sx,sy,sw,sh, 0,0,cw,ch);
+
+    // Capa de "glow" suave encima (desenfoque + luz), tipo filtro de belleza:
+    // suaviza piel sin perder del todo nitidez de ojos/cejas (quedan definidos
+    // por la capa de abajo, que se sigue viendo a través del alpha).
+    ctx.filter = 'blur(6px) saturate(1.18) brightness(1.07) contrast(0.97)';
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(cam, sx,sy,sw,sh, 0,0,cw,ch);
+
+    // Un toque cálido tipo "glow" de estudio
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.fillStyle = 'rgba(255,205,160,0.16)';
+    ctx.fillRect(0,0,cw,ch);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
   async function startFlow(){
     buildScriptHTML();
     try{
       stream = await getStream();
       cam.srcObject = stream;
+      await cam.play().catch(()=>{});
       setup.style.display='none';
       permScreen.style.display='none';
       stage.classList.add('active');
+      sizeCanvas();
+      cancelAnimationFrame(drawRAF);
+      drawFrame();
+      // Lo que se graba es el canvas (con el filtro ya aplicado) + el audio real.
+      const canvasVideoTrack = camCanvas.captureStream(30).getVideoTracks()[0];
+      const audioTracks = stream.getAudioTracks();
+      recordStream = new MediaStream([canvasVideoTrack, ...audioTracks]);
       resetScroll();
     }catch(err){
       setup.style.display='none';
       permScreen.style.display='flex';
     }
   }
+
+  window.addEventListener('resize', sizeCanvas);
+  window.addEventListener('orientationchange', sizeCanvas);
 
   startBtn.addEventListener('click', startFlow);
   retryPermBtn.addEventListener('click', startFlow);
@@ -638,13 +695,14 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     // conservador (se nota como "borroso" en caras/barba/texturas). Con esto
     // se graba en la mejor calidad que el códec soporte.
     const recOpts = { videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 };
+    const srcStream = recordStream || stream; // canvas con filtro + audio real
     try{
       mediaRecorder = mime
-        ? new MediaRecorder(stream, Object.assign({mimeType:mime}, recOpts))
-        : new MediaRecorder(stream, recOpts);
+        ? new MediaRecorder(srcStream, Object.assign({mimeType:mime}, recOpts))
+        : new MediaRecorder(srcStream, recOpts);
     }catch(e){
-      try{ mediaRecorder = new MediaRecorder(stream, recOpts); }
-      catch(e2){ mediaRecorder = new MediaRecorder(stream); }
+      try{ mediaRecorder = new MediaRecorder(srcStream, recOpts); }
+      catch(e2){ mediaRecorder = new MediaRecorder(srcStream); }
     }
     // Lo que el navegador realmente usó (puede no ser exactamente "mime" de arriba).
     const actualMime = mediaRecorder.mimeType || mime || '';
@@ -720,6 +778,11 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
   function stopEverything(){
     if(recording) stopRecording();
+    cancelAnimationFrame(drawRAF);
+    if(recordStream){
+      recordStream.getTracks().forEach(t=>t.stop());
+      recordStream = null;
+    }
     if(stream){
       stream.getTracks().forEach(t=>t.stop());
       stream = null;
