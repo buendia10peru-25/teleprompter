@@ -613,12 +613,22 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     return m+':'+s;
   }
 
+  let recordedExt = 'webm';
   function startRecording(){
     chunks = [];
-    let mime = 'video/webm;codecs=vp9,opus';
-    if(!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm;codecs=vp8,opus';
-    if(!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
-    if(!MediaRecorder.isTypeSupported(mime)) mime = '';
+    // Intenta mp4 primero (si el navegador del celular lo soporta, no hace falta
+    // convertir nada después); si no, cae a webm, que igual se puede editar
+    // normal en Claude o en cualquier editor de video.
+    const candidates = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/mp4',
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm',
+      ''
+    ];
+    let mime = candidates.find(m => m==='' || MediaRecorder.isTypeSupported(m));
+    recordedExt = mime.indexOf('mp4') === 0 || mime.indexOf('video/mp4') === 0 ? 'mp4' : 'webm';
 
     // Bitrate alto a propósito: por defecto el navegador graba con bitrate
     // conservador (se nota como "borroso" en caras/barba/texturas). Con esto
@@ -632,6 +642,9 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
       try{ mediaRecorder = new MediaRecorder(stream, recOpts); }
       catch(e2){ mediaRecorder = new MediaRecorder(stream); }
     }
+    // Lo que el navegador realmente usó (puede no ser exactamente "mime" de arriba).
+    const actualMime = mediaRecorder.mimeType || mime || '';
+    recordedExt = actualMime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
 
     mediaRecorder.ondataavailable = e=>{ if(e.data && e.data.size>0) chunks.push(e.data); };
     mediaRecorder.onstop = onRecordingStop;
@@ -658,7 +671,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   }
 
   function onRecordingStop(){
-    const blob = new Blob(chunks, {type:'video/webm'});
+    const blob = new Blob(chunks, {type: recordedExt==='mp4' ? 'video/mp4' : 'video/webm'});
     lastBlob = blob;
     if(lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
     lastBlobUrl = URL.createObjectURL(blob);
@@ -669,7 +682,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   downloadBtn.addEventListener('click', async ()=>{
     if(!lastBlob) return;
     const stamp = new Date().toISOString().replace(/[:.]/g,'-');
-    const filename = 'teleprompter-'+stamp+'.webm';
+    const filename = 'teleprompter-'+stamp+'.'+recordedExt;
     if(!downloadsApi){
       try{ downloadsApi = await window.claude.use('downloads'); }catch(e){ downloadsApi = null; }
     }
