@@ -52,6 +52,9 @@
 
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
+  @keyframes fadeInScreen{ from{opacity:0;} to{opacity:1;} }
+  #setup, #permScreen, #stage.active, #doneScreen{ animation: fadeInScreen .22s ease; }
+
   /* ========= SETUP ========= */
   #setup{
     position:absolute;inset:0;
@@ -190,7 +193,14 @@
     display:flex;align-items:center;overflow:hidden;
     padding:0 7%;pointer-events:none;
   }
-  #prompterMask{width:100%;height:44%;overflow:hidden;position:relative;}
+  #prompterMask{
+    width:100%;height:44%;overflow:hidden;position:relative;
+    /* Enfoque tipo teleprompter profesional: el texto cerca de la línea guía
+       se ve nítido, y se va desvaneciendo hacia arriba/abajo — en vez de una
+       rayita simple, toda la zona de lectura "respira" como en apps premium. */
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.35) 18%, #000 42%, #000 58%, rgba(0,0,0,.35) 82%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.35) 18%, #000 42%, #000 58%, rgba(0,0,0,.35) 82%, transparent 100%);
+  }
   #promptText{
     position:absolute;width:100%;top:0;
     text-align:center;font-weight:650;color:#fff;
@@ -414,6 +424,10 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="3" stroke="#fff" stroke-width="2"/></svg>
         Lente
       </button>
+      <button class="pill-btn" id="pauseBtn" style="display:none;">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><rect x="6" y="5" width="4" height="14" rx="1" fill="#fff"/><rect x="14" y="5" width="4" height="14" rx="1" fill="#fff"/></svg>
+        Pausar
+      </button>
       <button class="pill-btn" id="restartTextBtn">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M4 4v6h6M20 20v-6h-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15a8 8 0 1 0 1.5-9.5L4 8M19.5 9A8 8 0 0 1 18 18.5L20 16" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Reiniciar
@@ -437,6 +451,10 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   <div id="doneScreen">
     <video id="resultVideo" controls playsinline></video>
     <div class="done-actions">
+      <button class="btn-primary" id="shareBtn" style="display:none;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="18" cy="5" r="3" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="3" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="3" stroke="currentColor" stroke-width="2"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Compartir
+      </button>
       <button class="btn-primary" id="downloadBtn">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Descargar video
@@ -459,6 +477,18 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   const doneScreen = $('doneScreen');
 
   const scriptInput = $('scriptInput');
+  // Autoguardado del guion: si recargas o cierras sin querer, no se pierde.
+  try{
+    const saved = localStorage.getItem('teleprompter_guion');
+    if(saved) scriptInput.value = saved;
+  }catch(e){}
+  let saveScriptTimeout = null;
+  scriptInput.addEventListener('input', ()=>{
+    clearTimeout(saveScriptTimeout);
+    saveScriptTimeout = setTimeout(()=>{
+      try{ localStorage.setItem('teleprompter_guion', scriptInput.value); }catch(e){}
+    }, 400);
+  });
   const sizeRange = $('sizeRange');
   const sizeVal = $('sizeVal');
   const speedRangeSetup = $('speedRangeSetup');
@@ -475,6 +505,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   const backBtn = $('backBtn');
   const restartTextBtn = $('restartTextBtn');
   const lensBtn = $('lensBtn');
+  const pauseBtn = $('pauseBtn');
   const fontMinusBtn = $('fontMinusBtn');
   const fontPlusBtn = $('fontPlusBtn');
   const timerPill = $('timerPill');
@@ -483,6 +514,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
   const resultVideo = $('resultVideo');
   const downloadBtn = $('downloadBtn');
+  const shareBtn = $('shareBtn');
   const recordAgainBtn = $('recordAgainBtn');
   const editScriptBtn = $('editScriptBtn');
 
@@ -621,6 +653,22 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     camCtx.globalAlpha = 1;
   }
 
+  // Mantiene la pantalla encendida mientras grabas — todas las apps de
+  // teleprompter serias lo hacen; sin esto, el celular se puede apagar/
+  // bloquear a mitad de una toma y la arruina.
+  let wakeLock = null;
+  async function requestWakeLock(){
+    try{
+      if('wakeLock' in navigator){ wakeLock = await navigator.wakeLock.request('screen'); }
+    }catch(e){ wakeLock = null; }
+  }
+  function releaseWakeLock(){
+    if(wakeLock){ try{ wakeLock.release(); }catch(e){} wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState === 'visible' && stage.classList.contains('active')) requestWakeLock();
+  });
+
   async function startFlow(){
     buildScriptHTML();
     try{
@@ -636,6 +684,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
       const canvasVideoTrack = camCanvas.captureStream(30).getVideoTracks()[0];
       recordStream = new MediaStream([canvasVideoTrack, ...stream.getAudioTracks()]);
       resetScroll();
+      requestWakeLock();
     }catch(err){
       setup.style.display='none';
       permScreen.style.display='flex';
@@ -796,14 +845,41 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
     recording = true;
     scrolling = true;
+    isPaused = false;
+    pausedMs = 0;
     recordBtn.classList.add('recording');
     timerPill.style.display='flex';
     lensBtn.style.display='none';
+    pauseBtn.style.display='flex';
+    pauseBtn.lastChild.textContent = ' Pausar';
     recordStartTime = Date.now();
     timerInterval = setInterval(()=>{
-      timerEl.textContent = fmtTime((Date.now()-recordStartTime)/1000);
+      if(isPaused) return;
+      timerEl.textContent = fmtTime((Date.now()-recordStartTime-pausedMs)/1000);
     },250);
   }
+
+  let isPaused = false;
+  let pauseStartedAt = 0;
+  let pausedMs = 0;
+
+  pauseBtn.addEventListener('click', ()=>{
+    if(!mediaRecorder) return;
+    buzz(12);
+    if(mediaRecorder.state === 'recording'){
+      mediaRecorder.pause();
+      scrolling = false;
+      isPaused = true;
+      pauseStartedAt = Date.now();
+      pauseBtn.lastChild.textContent = ' Reanudar';
+    } else if(mediaRecorder.state === 'paused'){
+      mediaRecorder.resume();
+      scrolling = true;
+      isPaused = false;
+      pausedMs += Date.now() - pauseStartedAt;
+      pauseBtn.lastChild.textContent = ' Pausar';
+    }
+  });
 
   function stopRecording(){
     if(mediaRecorder && mediaRecorder.state !== 'inactive'){
@@ -811,8 +887,10 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     }
     recording = false;
     scrolling = false;
+    isPaused = false;
     recordBtn.classList.remove('recording');
     lensBtn.style.display='flex';
+    pauseBtn.style.display='none';
     clearInterval(timerInterval);
   }
 
@@ -823,7 +901,30 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     lastBlobUrl = URL.createObjectURL(blob);
     resultVideo.src = lastBlobUrl;
     doneScreen.style.display='flex';
+
+    // Compartir directo a WhatsApp/Instagram/etc, sin pasar por descargar y
+    // volver a subir a mano. Solo aparece si el navegador lo soporta de verdad
+    // con archivos de video (Android Chrome sí; de computadora normalmente no).
+    try{
+      const testFile = new File([blob], 'teleprompter.'+recordedExt, {type: blob.type});
+      if(navigator.canShare && navigator.canShare({ files:[testFile] })){
+        shareBtn.style.display = 'flex';
+      } else {
+        shareBtn.style.display = 'none';
+      }
+    }catch(e){ shareBtn.style.display = 'none'; }
   }
+
+  shareBtn.addEventListener('click', async ()=>{
+    if(!lastBlob) return;
+    const stamp = new Date().toISOString().replace(/[:.]/g,'-');
+    const file = new File([lastBlob], 'teleprompter-'+stamp+'.'+recordedExt, {type: lastBlob.type});
+    try{
+      await navigator.share({ files:[file], title:'Video Teleprompter' });
+    }catch(e){
+      // El usuario cancela el panel de compartir => no es un error real, se ignora.
+    }
+  });
 
   downloadBtn.addEventListener('click', ()=>{
     if(!lastBlob) return;
@@ -847,16 +948,21 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     }
   });
 
+  function buzz(ms){ try{ navigator.vibrate && navigator.vibrate(ms); }catch(e){} }
+
   recordBtn.addEventListener('click', ()=>{
+    buzz(15);
     if(!recording){
-      startCountdown(()=>{ resetScroll(); startRecording(); });
+      startCountdown(()=>{ resetScroll(); startRecording(); buzz(30); });
     } else {
       stopRecording();
+      buzz([15,60,15]);
     }
   });
 
   function stopEverything(){
     if(recording) stopRecording();
+    releaseWakeLock();
     cancelAnimationFrame(drawRAF);
     if(recordStream){
       recordStream.getTracks().forEach(t=>t.stop());
@@ -877,6 +983,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     resultVideo.load();
     if(lastBlobUrl){ URL.revokeObjectURL(lastBlobUrl); lastBlobUrl = null; }
     lastBlob = null;
+    shareBtn.style.display = 'none';
   }
 
   recordAgainBtn.addEventListener('click', ()=>{
