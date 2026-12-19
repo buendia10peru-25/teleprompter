@@ -100,24 +100,40 @@
     border:1px solid rgba(255,255,255,.06);
     border-radius:var(--radius-lg);
     box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 10px 26px -10px rgba(0,0,0,.55);
+    overflow:hidden; /* nunca dejar que el contenido (p.ej. el guion largo) se salga
+                         de la tarjeta redondeada — antes solo el textarea recortaba
+                         su propio contenido y en algunos celulares no alcanzaba. */
   }
-  .script-card{display:flex;flex-direction:column;flex:1;min-height:150px;padding:4px;}
+  /* Caja del guion con una altura real y acotada (clamp, no flex:1 "a ver qué pasa"),
+     para que el texto SIEMPRE se recorte y haga scroll adentro, nunca se desborde
+     por debajo de la tarjeta. */
+  .script-card{
+    display:flex;flex-direction:column;
+    height:clamp(150px, 24dvh, 220px);
+    flex:none;
+    padding:4px;
+  }
   .script-card-head{
     display:flex;align-items:center;justify-content:space-between;
     padding:12px 14px 6px 14px;
+    flex:none;
   }
-  .script-card-head span{font-size:12.5px;font-weight:600;color:var(--label-2);letter-spacing:.02em;text-transform:uppercase;}
+  .script-card-head span{font-size:12.5px;font-weight:600;color:var(--label-2);letter-spacing:.04em;text-transform:uppercase;}
   textarea{
-    flex:1;min-height:130px;
+    flex:1;min-height:0; /* clave en flexbox: sin esto, un hijo flex puede ignorar
+                             el recorte del padre y crecer según su contenido */
+    width:100%;
     background:transparent;
     border:none;
     color:var(--label);
-    font-size:18px;
+    font-size:17px;
     line-height:1.5;
     font-family:inherit;
     padding:6px 14px 16px 14px;
     resize:none;
     outline:none;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
   }
   textarea::placeholder{color:var(--label-3);}
   textarea::-webkit-scrollbar{width:4px;}
@@ -135,7 +151,15 @@
     display:flex;justify-content:space-between;align-items:baseline;
     font-size:14.5px;color:var(--label);margin-bottom:9px;font-weight:500;
   }
-  .group-row-label .val{color:var(--label-2);font-weight:600;font-size:13.5px;font-variant-numeric:tabular-nums;}
+  /* Badge real (chip con fondo propio), no solo texto de color — así el valor
+     se lee como un componente aparte, al estilo de los contadores de Ajustes. */
+  .group-row-label .val{
+    display:inline-flex;align-items:center;
+    background:var(--surface-2);color:var(--label-2);
+    font-weight:650;font-size:12.5px;font-variant-numeric:tabular-nums;
+    padding:3px 9px;border-radius:999px;line-height:1.3;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);
+  }
   .divider{height:1px;background:var(--separator);margin-left:43px;}
 
   .ctrl-icon{
