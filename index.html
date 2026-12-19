@@ -530,17 +530,21 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
   async function getStream(){
     const facing = frontCamToggle.checked ? 'user' : 'environment';
-    // Los sensores de cámara frontal son casi siempre horizontales (16:9 o 4:3),
-    // nunca cuadrados. Pedir 1920x1920 obliga al navegador a inventar/estirar
-    // píxeles para un formato que la cámara no tiene = imagen borrosa.
-    // Pedimos solo el ancho ideal (alto estándar, el nativo) y el recorte
-    // vertical lo hace el CSS (object-fit:cover) con los píxeles reales.
-    // Sin forzar resolución: se deja que el navegador use el encuadre/FOV que
-    // trae por defecto para ese sensor, en vez de uno pedido a la fuerza.
-    return navigator.mediaDevices.getUserMedia({
-      video:{ facingMode: facing },
-      audio:true
-    });
+    // Pedimos la mayor resolución posible (hasta 4K) sin forzar aspecto/zoom:
+    // "ideal" no obliga nada, el navegador da lo máximo real que su cámara
+    // frontal soporte. Si no llega a 4K, cae a 1080p, y si no, a lo que haya —
+    // nunca truena por pedir de más.
+    const attempts = [
+      { video:{ facingMode: facing, width:{ideal:3840}, height:{ideal:2160} }, audio:true },
+      { video:{ facingMode: facing, width:{ideal:1920}, height:{ideal:1080} }, audio:true },
+      { video:{ facingMode: facing }, audio:true }
+    ];
+    let lastErr;
+    for(const c of attempts){
+      try{ return await navigator.mediaDevices.getUserMedia(c); }
+      catch(e){ lastErr = e; }
+    }
+    throw lastErr;
   }
 
   function setRealVH(){
@@ -556,14 +560,37 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   let recordStream = null; // el canvas (mismo encuadre que se ve) + audio real
 
   function sizeCanvas(){
+    // Arranque antes de tener metadata del video: algo razonable para que el
+    // canvas no empiece en 0x0. En cuanto haya cuadro real, drawFrame() lo
+    // vuelve a calcular en base a la resolución REAL de la cámara (no de la
+    // pantalla), que es lo que de verdad define la nitidez grabada.
     const dpr = Math.min(window.devicePixelRatio||1, 2);
     camCanvas.width = Math.round(camCanvas.clientWidth * dpr);
     camCanvas.height = Math.round(camCanvas.clientHeight * dpr);
   }
 
+  function sizeCanvasToCamera(){
+    // Antes el canvas se quedaba del tamaño de pantalla del celular (lo
+    // limitaba aunque la cámara diera más resolución). Ahora usamos el
+    // tamaño real que entrega la cámara (hasta 4K si el celular lo da),
+    // recortado al mismo aspecto de pantalla que ya se ve.
+    if(!cam.videoWidth) return;
+    const containerAR = camCanvas.clientWidth / camCanvas.clientHeight;
+    const vw = cam.videoWidth, vh = cam.videoHeight;
+    const vr = vw/vh;
+    let targetW, targetH;
+    if(vr > containerAR){ targetH = vh; targetW = Math.round(vh*containerAR); }
+    else{ targetW = vw; targetH = Math.round(vw/containerAR); }
+    if(camCanvas.width !== targetW || camCanvas.height !== targetH){
+      camCanvas.width = targetW;
+      camCanvas.height = targetH;
+    }
+  }
+
   function drawFrame(){
     drawRAF = requestAnimationFrame(drawFrame);
     if(!cam.videoWidth) return;
+    sizeCanvasToCamera();
     const cw = camCanvas.width, ch = camCanvas.height;
     const vw = cam.videoWidth, vh = cam.videoHeight;
     // Mismo recorte que un object-fit:cover (llena el canvas, recorta sobrante),
@@ -693,7 +720,11 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     // Bitrate alto a propósito: por defecto el navegador graba con bitrate
     // conservador (se nota como "borroso" en caras/barba/texturas). Con esto
     // se graba en la mejor calidad que el códec soporte.
-    const recOpts = { videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 };
+    // Bitrate según la resolución real del canvas: a más píxeles (ej. 4K),
+    // más bitrate hace falta o se ve comprimido/con bloques.
+    const pixels = camCanvas.width * camCanvas.height;
+    const videoBps = Math.max(8000000, Math.round(pixels * 0.12));
+    const recOpts = { videoBitsPerSecond: videoBps, audioBitsPerSecond: 128000 };
     const srcStream = recordStream || stream;
     try{
       mediaRecorder = mime
