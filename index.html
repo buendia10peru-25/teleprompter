@@ -524,13 +524,14 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
   async function getStream(){
     const facing = frontCamToggle.checked ? 'user' : 'environment';
-    // No forzamos un aspect ratio vertical: el sensor de la cámara no es así de
-    // nativo, y pedirlo fuerza un recorte angosto (zoom feo + menos nitidez real).
-    // Pedimos resolución amplia en su forma natural y dejamos que el CSS
-    // (object-fit:cover) haga el encuadre vertical al mostrarlo, con más nitidez.
+    // Los sensores de cámara frontal son casi siempre horizontales (16:9 o 4:3),
+    // nunca cuadrados. Pedir 1920x1920 obliga al navegador a inventar/estirar
+    // píxeles para un formato que la cámara no tiene = imagen borrosa.
+    // Pedimos solo el ancho ideal (alto estándar, el nativo) y el recorte
+    // vertical lo hace el CSS (object-fit:cover) con los píxeles reales.
     try{
       return await navigator.mediaDevices.getUserMedia({
-        video:{ facingMode: facing, width:{ideal:1920}, height:{ideal:1920} },
+        video:{ facingMode: facing, width:{ideal:1920}, frameRate:{ideal:30} },
         audio:true
       });
     }catch(e){
