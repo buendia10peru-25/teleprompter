@@ -72,22 +72,34 @@
     color:var(--accent-2);text-transform:uppercase;
   }
   .hero h1{
-    font-size:30px;margin:0;font-weight:750;letter-spacing:-.01em;
+    font-size:31px;margin:0;font-weight:750;letter-spacing:-.015em;
+    background:linear-gradient(180deg, #fff 0%, rgba(255,255,255,.82) 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
   }
   .hero p{margin:2px 0 0 0;color:var(--label-2);font-size:14.5px;line-height:1.4;}
 
-  /* Selector Automático / Por bloques */
-  .mode-seg{display:flex;background:var(--surface);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:3px;gap:3px;}
-  .mode-seg button{
-    flex:1;background:transparent;border:0;border-radius:11px;color:var(--label-2);
-    font-size:13.5px;font-weight:600;padding:10px 6px;min-height:0;cursor:pointer;
+  /* Selector Automático / Por bloques — segmented control nativo de iOS:
+     pista neutra, el segmento activo es una píldora clara con sombra suave,
+     no un bloque de color sólido (así se ve "Ajustes", no una web genérica). */
+  .mode-seg{
+    display:flex;background:rgba(118,118,128,.18);border-radius:10px;padding:2px;gap:0;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.04);
   }
-  .mode-seg button[aria-pressed="true"]{background:var(--accent);color:#fff;}
+  .mode-seg button{
+    flex:1;background:transparent;border:0;border-radius:8px;color:var(--label-2);
+    font-size:13.5px;font-weight:590;padding:9px 6px;min-height:0;cursor:pointer;
+    transition:background .18s ease, color .18s ease, box-shadow .18s ease;
+  }
+  .mode-seg button[aria-pressed="true"]{
+    background:rgba(255,255,255,.14);color:#fff;
+    box-shadow:0 2px 6px rgba(0,0,0,.35), inset 0 0 0 .5px rgba(255,255,255,.1);
+  }
 
   .card{
     background:var(--surface);
     border:1px solid rgba(255,255,255,.06);
     border-radius:var(--radius-lg);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 10px 26px -10px rgba(0,0,0,.55);
   }
   .script-card{display:flex;flex-direction:column;flex:1;min-height:150px;padding:4px;}
   .script-card-head{
@@ -108,52 +120,57 @@
     outline:none;
   }
   textarea::placeholder{color:var(--label-3);}
+  textarea::-webkit-scrollbar{width:4px;}
+  textarea::-webkit-scrollbar-track{background:transparent;}
+  textarea::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px;}
 
-  .controls-grid{display:flex;flex-direction:column;gap:10px;}
-  .ctrl{
-    background:var(--surface);
-    border:1px solid rgba(255,255,255,.06);
-    border-radius:var(--radius-md);
-    padding:13px 16px;
+  /* Tarjeta agrupada estilo "Ajustes" de iOS: una sola superficie con filas
+     separadas por líneas finas, en vez de varias cajas sueltas flotando con
+     espacio entre ellas — es lo que más distingue a una app nativa pulida
+     de una genérica. */
+  .group-card{padding:4px 16px;}
+  .group-row{display:flex;align-items:center;gap:13px;padding:14px 0;}
+  .group-row-body{flex:1;min-width:0;}
+  .group-row-label{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:14.5px;color:var(--label);margin-bottom:9px;font-weight:500;
   }
-  .ctrl-row{display:flex;align-items:center;gap:12px;}
+  .group-row-label .val{color:var(--label-2);font-weight:600;font-size:13.5px;font-variant-numeric:tabular-nums;}
+  .divider{height:1px;background:var(--separator);margin-left:43px;}
+
   .ctrl-icon{
     width:30px;height:30px;border-radius:9px;flex:none;
     display:flex;align-items:center;justify-content:center;
-    background:rgba(94,92,230,.16);color:var(--accent-2);
   }
-  .ctrl-body{flex:1;min-width:0;}
-  .ctrl label{
-    display:flex;justify-content:space-between;align-items:baseline;
-    font-size:14.5px;color:var(--label);margin-bottom:8px;font-weight:500;
-  }
-  .ctrl label span.val{color:var(--label-2);font-weight:600;font-size:13.5px;font-variant-numeric:tabular-nums;}
+  .ctrl-icon.icon-blue{background:rgba(10,132,255,.16);color:var(--accent);}
+  .ctrl-icon.icon-purple{background:rgba(94,92,230,.16);color:var(--accent-2);}
 
+  /* Sliders con relleno de progreso en el acento (como iOS), no solo una
+     pista gris plana con una bolita encima — JS fija --pct en cada input. */
   input[type=range]{
+    --pct:50%;
     -webkit-appearance:none;appearance:none;
     width:100%;height:4px;border-radius:4px;
-    background:var(--surface-2);
-    accent-color:var(--accent);
+    background:linear-gradient(to right, var(--accent) var(--pct), var(--surface-2) var(--pct));
   }
   input[type=range]::-webkit-slider-thumb{
     -webkit-appearance:none;appearance:none;
     width:22px;height:22px;border-radius:50%;
-    background:#fff;
-    box-shadow:0 1px 4px rgba(0,0,0,.35);
+    background:radial-gradient(circle at 35% 30%, #ffffff 0%, #eef0f2 100%);
+    box-shadow:0 1px 4px rgba(0,0,0,.4), 0 0 0 1px rgba(0,0,0,.06);
     margin-top:-9px;
   }
-  input[type=range]::-webkit-slider-runnable-track{
-    height:4px;border-radius:4px;background:var(--surface-2);
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:transparent;}
+  input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:var(--surface-2);}
+  input[type=range]::-moz-range-progress{height:4px;border-radius:4px;background:var(--accent);}
+  input[type=range]::-moz-range-thumb{
+    width:22px;height:22px;border-radius:50%;border:none;
+    background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4);
   }
 
-  .row-card{
-    display:flex;align-items:center;justify-content:space-between;gap:12px;
-    background:var(--surface);border:1px solid rgba(255,255,255,.06);
-    border-radius:var(--radius-md);padding:13px 16px;
-  }
-  .row-card .row-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;}
-  .row-card .row-text b{font-size:14.5px;font-weight:500;}
-  .row-card .row-text small{font-size:12.5px;color:var(--label-2);}
+  .group-row.row-switch .row-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;}
+  .group-row.row-switch .row-text b{font-size:14.5px;font-weight:500;}
+  .group-row.row-switch .row-text small{font-size:12.5px;color:var(--label-2);}
 
   .switch{position:relative;width:48px;height:28px;flex:none;}
   .switch input{opacity:0;width:0;height:0;position:absolute;}
@@ -171,13 +188,13 @@
 
   #startBtn{
     margin-top:2px;
-    background:var(--accent);
+    background:linear-gradient(180deg, #2a97ff 0%, var(--accent) 60%);
     color:#fff;
     font-size:17px;font-weight:650;
     padding:16px;border-radius:var(--radius-md);
     display:flex;align-items:center;justify-content:center;gap:8px;
     transition:transform .12s ease, opacity .12s ease;
-    box-shadow:0 8px 24px rgba(10,132,255,.28);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 8px 24px rgba(10,132,255,.32);
   }
   #startBtn:active{transform:scale(.97);opacity:.9;}
   #camNote{font-size:12.5px;color:var(--label-3);text-align:center;line-height:1.5;padding:0 6px;}
@@ -387,18 +404,29 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     </div>
     <p id="blockFormatHint" style="display:none;margin:-8px 0 0 0;color:var(--label-2);font-size:12.5px;line-height:1.4;">Separa cada bloque con una línea en blanco. Dentro de un bloque, una línea que empiece con 🎬 se muestra como nota de actuación (no se lee en voz alta).</p>
 
-    <div class="controls-grid">
-      <div class="ctrl">
-        <label>Tamaño de letra <span class="val" id="sizeVal">36px</span></label>
-        <input type="range" id="sizeRange" min="22" max="64" value="36">
+    <div class="card group-card">
+      <div class="group-row">
+        <div class="ctrl-icon icon-blue">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 7V5h14v2M9 19h6M12 5v14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="group-row-body">
+          <div class="group-row-label">Tamaño de letra <span class="val" id="sizeVal">36px</span></div>
+          <input type="range" id="sizeRange" min="22" max="64" value="36">
+        </div>
       </div>
-      <div class="ctrl">
-        <label>Velocidad <span class="val" id="speedVal">5</span></label>
-        <input type="range" id="speedRangeSetup" min="1" max="10" value="5">
+      <div class="divider"></div>
+      <div class="group-row">
+        <div class="ctrl-icon icon-purple">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M3 13a9 9 0 0 1 18 0M12 13l4-4M12 13a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="group-row-body">
+          <div class="group-row-label">Velocidad <span class="val" id="speedVal">5</span></div>
+          <input type="range" id="speedRangeSetup" min="1" max="10" value="5">
+        </div>
       </div>
-
-      <div class="row-card">
-        <div class="ctrl-icon">
+      <div class="divider"></div>
+      <div class="group-row row-switch">
+        <div class="ctrl-icon icon-blue">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M17 10.5V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5l4 3.5v-11l-4 3.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
         </div>
         <div class="row-text"><b>Cámara frontal</b><small>Para grabarte mientras lees</small></div>
@@ -407,9 +435,9 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
           <span class="slider-pill"></span>
         </label>
       </div>
-
-      <div class="row-card">
-        <div class="ctrl-icon">
+      <div class="divider"></div>
+      <div class="group-row row-switch">
+        <div class="ctrl-icon icon-purple">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 7l3-3M4 7l3 3M20 17H4M20 17l-3-3M20 17l-3 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <div class="row-text"><b>Texto en espejo</b><small>Solo si usas un vidrio de teleprompter</small></div>
@@ -660,18 +688,31 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     else if(e.key === 'ArrowLeft'){ stepBlock(-1); }
   });
 
+  // Relleno de progreso tipo iOS en los sliders: pintamos --pct según la
+  // posición del valor entre min y max.
+  function fillRange(el){
+    const min = parseFloat(el.min), max = parseFloat(el.max), val = parseFloat(el.value);
+    const pct = ((val-min)/(max-min))*100;
+    el.style.setProperty('--pct', pct + '%');
+  }
+
   sizeRange.addEventListener('input', ()=>{
     fontSize = parseInt(sizeRange.value,10);
     sizeVal.textContent = fontSize + 'px';
+    fillRange(sizeRange);
   });
   speedRangeSetup.addEventListener('input', ()=>{
     speed = parseInt(speedRangeSetup.value,10);
     speedVal.textContent = speed;
     speedRangeLive.value = speed;
+    fillRange(speedRangeSetup);
+    fillRange(speedRangeLive);
   });
   speedRangeLive.addEventListener('input', ()=>{
     speed = parseInt(speedRangeLive.value,10);
+    fillRange(speedRangeLive);
   });
+  fillRange(sizeRange); fillRange(speedRangeSetup); fillRange(speedRangeLive);
 
   fontMinusBtn.addEventListener('click', ()=>{
     fontSize = Math.max(18, fontSize-4);
