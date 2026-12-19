@@ -410,6 +410,10 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
       <div class="pill-btn" id="timerPill" style="display:none;">
         <span id="recDot"></span><span id="timer">00:00</span>
       </div>
+      <button class="pill-btn" id="lensBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="3" stroke="#fff" stroke-width="2"/></svg>
+        Lente
+      </button>
       <button class="pill-btn" id="restartTextBtn">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M4 4v6h6M20 20v-6h-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15a8 8 0 1 0 1.5-9.5L4 8M19.5 9A8 8 0 0 1 18 18.5L20 16" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Reiniciar
@@ -470,6 +474,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   const recordBtn = $('recordBtn');
   const backBtn = $('backBtn');
   const restartTextBtn = $('restartTextBtn');
+  const lensBtn = $('lensBtn');
   const fontMinusBtn = $('fontMinusBtn');
   const fontPlusBtn = $('fontPlusBtn');
   const timerPill = $('timerPill');
@@ -640,6 +645,53 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   window.addEventListener('resize', sizeCanvas);
   window.addEventListener('orientationchange', sizeCanvas);
 
+  // Cambiar de lente: algunos celulares (varios Xiaomi, por ejemplo) tienen
+  // más de una cámara frontal (normal 1x + gran angular 0.5x). El navegador
+  // no las etiqueta como "1x"/"0.5x" — solo se pueden listar e ir probando
+  // cuál es cuál mirando el resultado.
+  let videoDevices = [];
+  let lensIndex = 0;
+  let lensMsgTimeout = null;
+
+  function flashLensLabel(text){
+    const span = lensBtn.lastChild;
+    const original = ' Lente';
+    span.textContent = ' ' + text;
+    clearTimeout(lensMsgTimeout);
+    lensMsgTimeout = setTimeout(()=>{ span.textContent = original; }, 1800);
+  }
+
+  lensBtn.addEventListener('click', async ()=>{
+    if(recording) return;
+    try{
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      videoDevices = devices.filter(d => d.kind === 'videoinput');
+    }catch(e){ videoDevices = []; }
+
+    if(videoDevices.length < 2){
+      flashLensLabel('Solo hay 1 cámara');
+      return;
+    }
+
+    lensIndex = (lensIndex + 1) % videoDevices.length;
+    const dev = videoDevices[lensIndex];
+    try{
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        video:{ deviceId:{ exact: dev.deviceId }, width:{ideal:3840}, height:{ideal:2160} },
+        audio:true
+      });
+      if(stream) stream.getTracks().forEach(t=>t.stop());
+      stream = newStream;
+      cam.srcObject = stream;
+      await cam.play().catch(()=>{});
+      const canvasVideoTrack = camCanvas.captureStream(30).getVideoTracks()[0];
+      recordStream = new MediaStream([canvasVideoTrack, ...stream.getAudioTracks()]);
+      flashLensLabel('Lente ' + (lensIndex+1) + '/' + videoDevices.length);
+    }catch(e){
+      flashLensLabel('No se pudo cambiar');
+    }
+  });
+
   startBtn.addEventListener('click', startFlow);
   retryPermBtn.addEventListener('click', startFlow);
 
@@ -746,6 +798,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     scrolling = true;
     recordBtn.classList.add('recording');
     timerPill.style.display='flex';
+    lensBtn.style.display='none';
     recordStartTime = Date.now();
     timerInterval = setInterval(()=>{
       timerEl.textContent = fmtTime((Date.now()-recordStartTime)/1000);
@@ -759,6 +812,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     recording = false;
     scrolling = false;
     recordBtn.classList.remove('recording');
+    lensBtn.style.display='flex';
     clearInterval(timerInterval);
   }
 
