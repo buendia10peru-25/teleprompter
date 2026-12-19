@@ -581,9 +581,17 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
   restartTextBtn.addEventListener('click', resetScroll);
 
+  function speedToPxPerFrame(s){
+    // Antes el mínimo (1) ya se movía a 54px/seg (~1 línea por segundo), rápido
+    // para alguien leyendo pausado. Ahora el mínimo es bastante más lento
+    // (~7px/seg, una línea cada ~7 segundos) y el máximo queda similar a antes.
+    const minPx = 0.12, maxPx = 2.0;
+    return minPx + ((s-1)/9) * (maxPx-minPx);
+  }
+
   function stepScroll(){
     if(scrolling){
-      scrollPos += (speed * 0.9);
+      scrollPos += speedToPxPerFrame(speed);
       promptText.style.transform = 'translateY(-' + scrollPos + 'px)';
     }
     scrollRAF = requestAnimationFrame(stepScroll);
