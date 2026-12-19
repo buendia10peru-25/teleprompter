@@ -571,7 +571,10 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   });
 
   function resetScroll(){
-    cancelAnimationFrame(scrollRAF);
+    // OJO: nunca cancelAnimationFrame aquí. stepScroll() se re-programa a sí
+    // mismo cada frame (requestAnimationFrame dentro de sí mismo); cancelarlo
+    // mataba ese único motor para siempre y el texto dejaba de moverse apenas
+    // se grababa la primera vez. Solo reseteamos la posición.
     scrollPos = 0;
     promptText.style.transform = 'translateY(0)';
     scrolling = false;
@@ -617,10 +620,17 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     if(!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
     if(!MediaRecorder.isTypeSupported(mime)) mime = '';
 
+    // Bitrate alto a propósito: por defecto el navegador graba con bitrate
+    // conservador (se nota como "borroso" en caras/barba/texturas). Con esto
+    // se graba en la mejor calidad que el códec soporte.
+    const recOpts = { videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 };
     try{
-      mediaRecorder = mime ? new MediaRecorder(stream,{mimeType:mime}) : new MediaRecorder(stream);
+      mediaRecorder = mime
+        ? new MediaRecorder(stream, Object.assign({mimeType:mime}, recOpts))
+        : new MediaRecorder(stream, recOpts);
     }catch(e){
-      mediaRecorder = new MediaRecorder(stream);
+      try{ mediaRecorder = new MediaRecorder(stream, recOpts); }
+      catch(e2){ mediaRecorder = new MediaRecorder(stream); }
     }
 
     mediaRecorder.ondataavailable = e=>{ if(e.data && e.data.size>0) chunks.push(e.data); };
