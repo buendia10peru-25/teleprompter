@@ -528,14 +528,12 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     // píxeles para un formato que la cámara no tiene = imagen borrosa.
     // Pedimos solo el ancho ideal (alto estándar, el nativo) y el recorte
     // vertical lo hace el CSS (object-fit:cover) con los píxeles reales.
-    try{
-      return await navigator.mediaDevices.getUserMedia({
-        video:{ facingMode: facing, width:{ideal:1920}, frameRate:{ideal:30} },
-        audio:true
-      });
-    }catch(e){
-      return navigator.mediaDevices.getUserMedia({ video:{ facingMode: facing }, audio:true });
-    }
+    // Sin forzar resolución: se deja que el navegador use el encuadre/FOV que
+    // trae por defecto para ese sensor, en vez de uno pedido a la fuerza.
+    return navigator.mediaDevices.getUserMedia({
+      video:{ facingMode: facing },
+      audio:true
+    });
   }
 
   function setRealVH(){
