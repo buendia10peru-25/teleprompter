@@ -76,6 +76,14 @@
   }
   .hero p{margin:2px 0 0 0;color:var(--label-2);font-size:14.5px;line-height:1.4;}
 
+  /* Selector Automático / Por bloques */
+  .mode-seg{display:flex;background:var(--surface);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:3px;gap:3px;}
+  .mode-seg button{
+    flex:1;background:transparent;border:0;border-radius:11px;color:var(--label-2);
+    font-size:13.5px;font-weight:600;padding:10px 6px;min-height:0;cursor:pointer;
+  }
+  .mode-seg button[aria-pressed="true"]{background:var(--accent);color:#fff;}
+
   .card{
     background:var(--surface);
     border:1px solid rgba(255,255,255,.06);
@@ -210,6 +218,30 @@
   }
   #promptText.mirrored{transform:scaleX(-1);}
 
+  /* Modo "Por bloques": lectura por pantallas, con nota de actuación */
+  #blockView{
+    position:absolute;left:0;right:0;top:0;bottom:0;
+    display:none;flex-direction:column;justify-content:center;
+    padding:0 7%;text-align:center;cursor:pointer;
+  }
+  #blockView.mirrored{transform:scaleX(-1);}
+  #blockNum{font-size:13.5px;font-weight:700;color:var(--accent);margin-bottom:14px;text-shadow:0 1px 6px rgba(0,0,0,.8);}
+  #blockNum b{color:rgba(255,255,255,.65);font-weight:500;}
+  #blockText{
+    font-weight:650;color:#fff;line-height:1.42;letter-spacing:-.01em;
+    text-shadow:0 2px 14px rgba(0,0,0,.9), 0 1px 2px rgba(0,0,0,.6);
+    white-space:pre-wrap;
+  }
+  #blockNote{
+    margin-top:20px;color:#f5b941;font-weight:600;font-size:15px;line-height:1.4;
+    text-shadow:0 2px 10px rgba(0,0,0,.9);
+  }
+  #blockHint{
+    position:absolute;left:0;right:0;bottom:calc(206px + var(--safe-b));
+    text-align:center;font-size:12.5px;color:rgba(255,255,255,.55);
+    text-shadow:0 1px 6px rgba(0,0,0,.8);pointer-events:none;
+  }
+
   #guideLine{position:absolute;left:5%;right:5%;top:50%;pointer-events:none;}
   #guideLine::before{
     content:"";position:absolute;left:0;right:0;top:0;
@@ -340,6 +372,11 @@
       <p>Pega tu guion, ajusta velocidad y letra, y graba con tu cámara frontal.</p>
     </div>
 
+    <div class="mode-seg" role="group" aria-label="Modo de lectura">
+      <button id="modeAutoBtn" aria-pressed="true" type="button">Automático</button>
+      <button id="modeBlockBtn" aria-pressed="false" type="button">Por bloques</button>
+    </div>
+
     <div class="card script-card">
       <div class="script-card-head"><span>Guion</span></div>
       <textarea id="scriptInput" placeholder="Escribe o pega aquí tu guion…">Hola, soy Carlos.
@@ -348,6 +385,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
 (Reemplaza este texto con tu guion y toca Empezar a grabar.)</textarea>
     </div>
+    <p id="blockFormatHint" style="display:none;margin:-8px 0 0 0;color:var(--label-2);font-size:12.5px;line-height:1.4;">Separa cada bloque con una línea en blanco. Dentro de un bloque, una línea que empiece con 🎬 se muestra como nota de actuación (no se lee en voz alta).</p>
 
     <div class="controls-grid">
       <div class="ctrl">
@@ -411,6 +449,13 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
       </div>
     </div>
     <div id="guideLine"></div>
+
+    <div id="blockView">
+      <div id="blockNum"></div>
+      <div id="blockText"></div>
+      <div id="blockNote"></div>
+    </div>
+    <div id="blockHint">Toca a los lados o usa ← → para cambiar de bloque</div>
 
     <div id="topBar">
       <button class="pill-btn" id="backBtn">
@@ -497,9 +542,18 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   const mirrorToggle = $('mirrorToggle');
   const startBtn = $('startBtn');
   const retryPermBtn = $('retryPermBtn');
+  const modeAutoBtn = $('modeAutoBtn');
+  const modeBlockBtn = $('modeBlockBtn');
+  const blockFormatHint = $('blockFormatHint');
+  const speedWrap = $('speedWrap');
 
   const cam = $('cam');
   const promptText = $('promptText');
+  const blockView = $('blockView');
+  const blockNum = $('blockNum');
+  const blockText = $('blockText');
+  const blockNote = $('blockNote');
+  const blockHint = $('blockHint');
   const speedRangeLive = $('speedRangeLive');
   const recordBtn = $('recordBtn');
   const backBtn = $('backBtn');
@@ -532,6 +586,80 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   let lastBlobUrl = null;
   let lastBlob = null;
 
+  // Modo "Por bloques": igual que el teleprompter de guiones (G2 hipoteca) que
+  // Carlos ya usaba aparte — en vez de desplazarse solo, el guion se divide en
+  // pantallas (bloques) con su nota de actuación, y avanzas tocando o con ← →.
+  let scriptMode = 'scroll'; // 'scroll' | 'block'
+  try{
+    const savedMode = localStorage.getItem('teleprompter_modo');
+    if(savedMode === 'block' || savedMode === 'scroll') scriptMode = savedMode;
+  }catch(e){}
+  let blocks = [];
+  let blockIndex = 0;
+
+  function parseBlocks(raw){
+    // Cada bloque es un párrafo separado por una línea en blanco. Dentro de un
+    // bloque, una línea que empieza con 🎬 es la nota de actuación (no se lee
+    // en voz alta); el resto de líneas se juntan como el texto a leer.
+    return raw.split(/\n\s*\n+/).map(chunk=>{
+      const lines = chunk.split('\n').map(l=>l.trim()).filter(l=>l.length);
+      const notes = [];
+      const textLines = [];
+      lines.forEach(l=>{
+        if(l.startsWith('🎬')) notes.push(l.replace(/^🎬\s*/,''));
+        else textLines.push(l);
+      });
+      return { text: textLines.join(' '), note: notes.join(' ') };
+    }).filter(b=>b.text || b.note);
+  }
+
+  function setMode(mode){
+    scriptMode = mode;
+    try{ localStorage.setItem('teleprompter_modo', mode); }catch(e){}
+    modeAutoBtn.setAttribute('aria-pressed', mode==='scroll');
+    modeBlockBtn.setAttribute('aria-pressed', mode==='block');
+    blockFormatHint.style.display = mode==='block' ? 'block' : 'none';
+    speedWrap.style.display = mode==='block' ? 'none' : '';
+    promptText.parentElement.style.display = mode==='block' ? 'none' : '';
+    $('guideLine').style.display = mode==='block' ? 'none' : '';
+    blockView.style.display = mode==='block' ? 'flex' : 'none';
+    blockHint.style.display = mode==='block' ? 'block' : 'none';
+  }
+  modeAutoBtn.addEventListener('click', ()=> setMode('scroll'));
+  modeBlockBtn.addEventListener('click', ()=> setMode('block'));
+  setMode(scriptMode);
+
+  function renderBlock(){
+    if(!blocks.length){
+      blockNum.textContent = '';
+      blockText.textContent = '(Escribe tu guion en bloques separados por una línea en blanco)';
+      blockNote.textContent = '';
+      return;
+    }
+    blockIndex = Math.max(0, Math.min(blocks.length-1, blockIndex));
+    const b = blocks[blockIndex];
+    blockNum.innerHTML = 'Bloque ' + (blockIndex+1) + ' <b>de ' + blocks.length + '</b>';
+    blockText.textContent = b.text;
+    blockNote.textContent = b.note ? ('🎬 ' + b.note) : '';
+  }
+
+  function stepBlock(d){
+    blockIndex = Math.max(0, Math.min(blocks.length-1, blockIndex + d));
+    renderBlock();
+  }
+
+  blockView.addEventListener('click', (e)=>{
+    const r = blockView.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    stepBlock(x < r.width/2 ? -1 : 1);
+  });
+
+  document.addEventListener('keydown', (e)=>{
+    if(scriptMode !== 'block' || !stage.classList.contains('active')) return;
+    if(e.key === 'ArrowRight'){ stepBlock(1); }
+    else if(e.key === 'ArrowLeft'){ stepBlock(-1); }
+  });
+
   sizeRange.addEventListener('input', ()=>{
     fontSize = parseInt(sizeRange.value,10);
     sizeVal.textContent = fontSize + 'px';
@@ -556,12 +684,17 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
   function applyPromptStyle(){
     promptText.style.fontSize = fontSize + 'px';
+    blockText.style.fontSize = fontSize + 'px';
   }
 
   function buildScriptHTML(){
     const raw = scriptInput.value.trim() || '(Escribe tu guion antes de empezar)';
     promptText.textContent = raw;
     promptText.classList.toggle('mirrored', mirrorToggle.checked);
+    blockView.classList.toggle('mirrored', mirrorToggle.checked);
+    blocks = parseBlocks(raw);
+    blockIndex = 0;
+    renderBlock();
     applyPromptStyle();
   }
 
@@ -758,6 +891,8 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     scrollPos = 0;
     promptText.style.transform = 'translateY(0)';
     scrolling = false;
+    blockIndex = 0;
+    renderBlock();
   }
 
   restartTextBtn.addEventListener('click', resetScroll);
@@ -771,7 +906,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   }
 
   function stepScroll(){
-    if(scrolling){
+    if(scrolling && scriptMode==='scroll'){
       scrollPos += speedToPxPerFrame(speed);
       promptText.style.transform = 'translateY(-' + scrollPos + 'px)';
     }
