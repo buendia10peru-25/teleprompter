@@ -174,7 +174,13 @@
   /* ========= STAGE ========= */
   #stage{position:absolute;inset:0;background:#000;display:none;}
   #stage.active{display:block;}
-  video#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+  /* El video crudo queda oculto: solo es la fuente de píxeles. Lo que se ve
+     y lo que se graba es el canvas de abajo, para que sean EXACTAMENTE
+     el mismo encuadre (antes: la vista previa recortaba con CSS para llenar
+     la pantalla, pero se grababa el cuadro completo sin ese recorte = distinto
+     encuadre entre lo que veías y lo que descargabas). */
+  video#cam{position:absolute;inset:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;}
+  canvas#camCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#000;}
   #scrim{
     position:absolute;inset:0;pointer-events:none;
     background:linear-gradient(to bottom, rgba(0,0,0,.6) 0%, rgba(0,0,0,.08) 22%, rgba(0,0,0,.08) 62%, rgba(0,0,0,.72) 100%);
@@ -386,6 +392,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   <!-- STAGE -->
   <div id="stage">
     <video id="cam" autoplay playsinline muted></video>
+    <canvas id="camCanvas"></canvas>
     <div id="scrim"></div>
 
     <div id="prompterWrap">
@@ -543,20 +550,68 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
   window.addEventListener('resize', setRealVH);
   window.addEventListener('orientationchange', setRealVH);
 
+  const camCanvas = $('camCanvas');
+  const camCtx = camCanvas.getContext('2d');
+  let drawRAF = null;
+  let recordStream = null; // el canvas (mismo encuadre que se ve) + audio real
+
+  function sizeCanvas(){
+    const dpr = Math.min(window.devicePixelRatio||1, 2);
+    camCanvas.width = Math.round(camCanvas.clientWidth * dpr);
+    camCanvas.height = Math.round(camCanvas.clientHeight * dpr);
+  }
+
+  function drawFrame(){
+    drawRAF = requestAnimationFrame(drawFrame);
+    if(!cam.videoWidth) return;
+    const cw = camCanvas.width, ch = camCanvas.height;
+    const vw = cam.videoWidth, vh = cam.videoHeight;
+    // Mismo recorte que un object-fit:cover (llena el canvas, recorta sobrante),
+    // calculado a mano para que la vista y la grabación compartan el mismo recorte.
+    const vr = vw/vh, cr = cw/ch;
+    let sx,sy,sw,sh;
+    if(vr > cr){ sh = vh; sw = vh*cr; sx = (vw-sw)/2; sy = 0; }
+    else{ sw = vw; sh = vw/cr; sx = 0; sy = (vh-sh)/2; }
+
+    // Base nítida (sin filtro)
+    camCtx.filter = 'none';
+    camCtx.globalAlpha = 1;
+    camCtx.globalCompositeOperation = 'source-over';
+    camCtx.drawImage(cam, sx,sy,sw,sh, 0,0,cw,ch);
+
+    // Suavizado MUY sutil (antes quedó exagerado): desenfoque leve mezclado a
+    // baja opacidad, solo para quitar un poco de textura dura de la piel sin
+    // perder nitidez de ojos/cejas/contornos.
+    camCtx.filter = 'blur(2.2px) brightness(1.03) saturate(1.06)';
+    camCtx.globalAlpha = 0.22;
+    camCtx.drawImage(cam, sx,sy,sw,sh, 0,0,cw,ch);
+    camCtx.filter = 'none';
+    camCtx.globalAlpha = 1;
+  }
+
   async function startFlow(){
     buildScriptHTML();
     try{
       stream = await getStream();
       cam.srcObject = stream;
+      await cam.play().catch(()=>{});
       setup.style.display='none';
       permScreen.style.display='none';
       stage.classList.add('active');
+      sizeCanvas();
+      cancelAnimationFrame(drawRAF);
+      drawFrame();
+      const canvasVideoTrack = camCanvas.captureStream(30).getVideoTracks()[0];
+      recordStream = new MediaStream([canvasVideoTrack, ...stream.getAudioTracks()]);
       resetScroll();
     }catch(err){
       setup.style.display='none';
       permScreen.style.display='flex';
     }
   }
+
+  window.addEventListener('resize', sizeCanvas);
+  window.addEventListener('orientationchange', sizeCanvas);
 
   startBtn.addEventListener('click', startFlow);
   retryPermBtn.addEventListener('click', startFlow);
@@ -639,7 +694,7 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     // conservador (se nota como "borroso" en caras/barba/texturas). Con esto
     // se graba en la mejor calidad que el códec soporte.
     const recOpts = { videoBitsPerSecond: 8000000, audioBitsPerSecond: 128000 };
-    const srcStream = stream;
+    const srcStream = recordStream || stream;
     try{
       mediaRecorder = mime
         ? new MediaRecorder(srcStream, Object.assign({mimeType:mime}, recOpts))
@@ -717,6 +772,11 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
   function stopEverything(){
     if(recording) stopRecording();
+    cancelAnimationFrame(drawRAF);
+    if(recordStream){
+      recordStream.getTracks().forEach(t=>t.stop());
+      recordStream = null;
+    }
     if(stream){
       stream.getTracks().forEach(t=>t.stop());
       stream = null;
