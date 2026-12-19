@@ -36,7 +36,10 @@
     overflow:hidden;
     -webkit-font-smoothing:antialiased;
   }
-  #app{position:relative;width:100vw;height:100vh;}
+  /* 100vh en Chrome Android mide el alto SIN la barra del navegador, aunque esté visible,
+     así que lo de abajo queda recortado fuera de pantalla. Usamos dvh (alto real visible)
+     y un --vh de respaldo que fija JS, para celulares que no soporten dvh. */
+  #app{position:relative;width:100vw;height:100vh;height:100dvh;height:calc(var(--vh,1vh) * 100);}
   svg{display:block;}
   button{font-family:inherit;border:none;cursor:pointer;background:none;color:inherit;}
 
@@ -176,7 +179,7 @@
   }
   #prompterMask{width:100%;height:44%;overflow:hidden;position:relative;}
   #promptText{
-    position:absolute;width:100%;top:100%;
+    position:absolute;width:100%;top:0;
     text-align:center;font-weight:650;color:#fff;
     text-shadow:0 2px 14px rgba(0,0,0,.9), 0 1px 2px rgba(0,0,0,.6);
     line-height:1.48;white-space:pre-wrap;will-change:transform;
@@ -514,11 +517,26 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
 
   async function getStream(){
     const facing = frontCamToggle.checked ? 'user' : 'environment';
-    return navigator.mediaDevices.getUserMedia({
-      video:{ facingMode: facing, width:{ideal:1080}, height:{ideal:1920} },
-      audio:true
-    });
+    // No forzamos un aspect ratio vertical: el sensor de la cámara no es así de
+    // nativo, y pedirlo fuerza un recorte angosto (zoom feo + menos nitidez real).
+    // Pedimos resolución amplia en su forma natural y dejamos que el CSS
+    // (object-fit:cover) haga el encuadre vertical al mostrarlo, con más nitidez.
+    try{
+      return await navigator.mediaDevices.getUserMedia({
+        video:{ facingMode: facing, width:{ideal:1920}, height:{ideal:1920} },
+        audio:true
+      });
+    }catch(e){
+      return navigator.mediaDevices.getUserMedia({ video:{ facingMode: facing }, audio:true });
+    }
   }
+
+  function setRealVH(){
+    document.documentElement.style.setProperty('--vh', (window.innerHeight*0.01)+'px');
+  }
+  setRealVH();
+  window.addEventListener('resize', setRealVH);
+  window.addEventListener('orientationchange', setRealVH);
 
   async function startFlow(){
     buildScriptHTML();
