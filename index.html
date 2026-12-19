@@ -783,11 +783,24 @@ Hoy te voy a contar algo que te va a servir si tienes tarjeta de crédito y no s
     }
   }
 
+  function stopResultPlayback(){
+    // Bug real: al salir de la pantalla de resultado nunca se detenía el
+    // reproductor. Si lo habías dejado en play, seguía sonando de fondo
+    // aunque ya estuvieras grabando otra toma.
+    try{ resultVideo.pause(); }catch(e){}
+    resultVideo.removeAttribute('src');
+    resultVideo.load();
+    if(lastBlobUrl){ URL.revokeObjectURL(lastBlobUrl); lastBlobUrl = null; }
+    lastBlob = null;
+  }
+
   recordAgainBtn.addEventListener('click', ()=>{
+    stopResultPlayback();
     doneScreen.style.display='none';
     resetScroll();
   });
   editScriptBtn.addEventListener('click', ()=>{
+    stopResultPlayback();
     doneScreen.style.display='none';
     stopEverything();
     stage.classList.remove('active');
